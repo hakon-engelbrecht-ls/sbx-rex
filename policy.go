@@ -248,6 +248,59 @@ func planLaunch(sandbox *Sandbox, checkout *Checkout, attach Attach, rexAvailabl
 	return &ExecHere{Argv: argv}
 }
 
+// rexHostEndpoint is the SSH endpoint Rex uses to reach a sandbox's embedded
+// Rex server through Docker Sandbox's managed `sbx setup ssh` config.
+func rexHostEndpoint(sandbox *Sandbox) string {
+	return "ssh://" + sandbox.Name + ".sbx"
+}
+
+func rexSessionCwd(sandbox *Sandbox, checkout *Checkout) *string {
+	if mirrors(sandbox, checkout.Cwd) {
+		cwd := checkout.Cwd
+		return &cwd
+	}
+	if sandbox.EffectiveWorkingDir != nil {
+		cwd := *sandbox.EffectiveWorkingDir
+		return &cwd
+	}
+	return nil
+}
+
+func rexSessionArgv(sandbox *Sandbox, checkout *Checkout) []string {
+	argv := []string{"rex", "-S", sandbox.Name, "new", sandbox.Name}
+	if cwd := rexSessionCwd(sandbox, checkout); cwd != nil {
+		argv = append(argv, "--cwd", *cwd)
+	}
+	return argv
+}
+
+// ensureRexHost adds the sandbox as a Rex host unless a matching host already
+// exists. A same-label host with another endpoint is left alone.
+func ensureRexHost(rex Rex, sandbox *Sandbox, err func(string)) error {
+	label := sandbox.Name
+	endpoint := rexHostEndpoint(sandbox)
+	hosts, err2 := rex.Hosts()
+	if err2 != nil {
+		return err2
+	}
+	for _, host := range hosts {
+		if !strings.EqualFold(host.Label, label) {
+			continue
+		}
+		for _, existing := range host.Endpoints {
+			if existing == endpoint {
+				return nil
+			}
+		}
+		return &SbxFailed{Msg: fmt.Sprintf(
+			"rex host %s already exists with %s, want %s; "+
+				"remove or rename that host, then run sbx-rex up again",
+			label, strings.Join(host.Endpoints, ", "), endpoint)}
+	}
+	err(fmt.Sprintf("sbx-rex: adding Rex host %s at %s", label, endpoint))
+	return rex.AddHost(label, endpoint)
+}
+
 // choose maps a Match to one sandbox, reporting ambiguity in exactly one line.
 //
 // Unbound yields nil and prints nothing; Ambiguous yields the top of the
