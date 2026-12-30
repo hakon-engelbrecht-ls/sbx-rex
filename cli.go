@@ -387,6 +387,11 @@ func cmdUp(args *options, sbx Sbx, rex Rex, cfg *Config) (int, error) {
 	}
 	rexAvailable := rex.Available()
 	attach := resolveAttach(requestedAttach(args, cfg), rexAvailable, rexEnvPresent())
+	rexHost := cfg.RexHost && attach == AttachBlock
+	displayAttach := attach
+	if rexHost {
+		displayAttach = AttachHost
+	}
 	kit := cfg.DefaultKit
 	if args.kit != "" {
 		kit = args.kit
@@ -424,7 +429,7 @@ func cmdUp(args *options, sbx Sbx, rex Rex, cfg *Config) (int, error) {
 			if derr != nil {
 				return 0, derr
 			}
-			printDryRun(checkout, nil, &name, kit, attach, args.asJSON)
+			printDryRun(checkout, nil, &name, kit, displayAttach, args.asJSON)
 			return EXIT_OK, nil
 		}
 		sandbox, err = ensureSandbox(sbx, checkout, cfg, args.kit, errLine)
@@ -434,13 +439,30 @@ func cmdUp(args *options, sbx Sbx, rex Rex, cfg *Config) (int, error) {
 	}
 
 	if args.dryRun {
-		printDryRun(checkout, sandbox, nil, kit, attach, args.asJSON)
+		printDryRun(checkout, sandbox, nil, kit, displayAttach, args.asJSON)
 		return EXIT_OK, nil
 	}
 
 	errf("sbx-rex: %s (%s, %s) for %s", sandbox.Name, sandbox.Agent, sandbox.Status, checkout.Root)
 	if attach == AttachNone {
 		errf("sbx-rex: attach with: %s", shlexJoin(attachArgv(sandbox, checkout)))
+		return EXIT_OK, nil
+	}
+
+	if rexHost {
+		if !mirrors(sandbox, checkout.Cwd) {
+			errf("sbx-rex: %s does not mirror %s; starting at the sandbox default", sandbox.Name, checkout.Cwd)
+		}
+		if herr := ensureRexHost(rex, sandbox, errLine); herr != nil {
+			return 0, herr
+		}
+		argv := rexSessionArgv(sandbox, checkout)
+		errf("sbx-rex: opening Rex session %s on host %s", sandbox.Name, sandbox.Name)
+		if nerr := rex.NewSession(sandbox.Name, sandbox.Name, rexSessionCwd(sandbox, checkout)); nerr != nil {
+			return 0, &SbxFailed{Msg: fmt.Sprintf(
+				"%s\nsbx-rex: sandbox is ready; run sbx setup ssh, then retry: %s",
+				nerr.Error(), shlexJoin(argv))}
+		}
 		return EXIT_OK, nil
 	}
 

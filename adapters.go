@@ -521,7 +521,7 @@ func optionalPath(value any) *string {
 // config
 // ---------------------------------------------------------------------------
 
-var CONFIG_KEYS = []string{"attach", "default_kit", "name_prefix"}
+var CONFIG_KEYS = []string{"attach", "default_kit", "name_prefix", "rex_host"}
 
 var PREFIX_RE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*-?$`)
 
@@ -549,7 +549,7 @@ func loadConfig(path string) (*Config, error) {
 
 	unknown := []string{}
 	for key := range data {
-		if key != "default_kit" && key != "attach" && key != "name_prefix" {
+		if key != "default_kit" && key != "attach" && key != "name_prefix" && key != "rex_host" {
 			unknown = append(unknown, key)
 		}
 	}
@@ -594,7 +594,16 @@ func loadConfig(path string) (*Config, error) {
 			target, pyStrRepr(prefix))}
 	}
 
-	return &Config{DefaultKit: kit, Attach: attach, NamePrefix: prefix}, nil
+	rexHost := false
+	if value, ok := data["rex_host"]; ok {
+		if !value.isBool {
+			return nil, &ConfigError{Msg: fmt.Sprintf(
+				"%s: rex_host must be true or false; got %s", target, value.repr)}
+		}
+		rexHost = value.boolVal
+	}
+
+	return &Config{DefaultKit: kit, Attach: attach, NamePrefix: prefix, RexHost: rexHost}, nil
 }
 
 func isAttach(value string) bool {
@@ -608,6 +617,8 @@ func isAttach(value string) bool {
 type tomlValue struct {
 	text     string
 	isString bool
+	isBool   bool
+	boolVal  bool
 	repr     string
 }
 
@@ -720,13 +731,15 @@ func parseTomlValue(raw string) (tomlValue, error) {
 		}
 		return tomlValue{text: text, isString: true, repr: pyStrRepr(text)}, nil
 	}
-	repr := raw
-	if raw == "true" {
-		repr = "True"
-	} else if raw == "false" {
-		repr = "False"
+	if raw == "true" || raw == "false" {
+		value := raw == "true"
+		repr := "False"
+		if value {
+			repr = "True"
+		}
+		return tomlValue{isBool: true, boolVal: value, repr: repr}, nil
 	}
-	return tomlValue{repr: repr}, nil
+	return tomlValue{repr: raw}, nil
 }
 
 func unescapeToml(s string) (string, error) {
@@ -917,6 +930,67 @@ func (r Rex) Block(argv []string, cwd, label string) error {
 	}
 	if status != 0 {
 		return &SbxFailed{Msg: fmt.Sprintf("rex run exited %d", status)}
+	}
+	return nil
+}
+
+// Hosts returns the Rex hosts visible from this machine, from home and local server.
+func (r Rex) Hosts() ([]RexHostEntry, error) {
+	argv := []string{"rex", "hosts", "list", "--json"}
+	status, out, err := r.run(argv, true)
+	if err != nil {
+		return nil, err
+	}
+	if status != 0 {
+		return nil, &SbxFailed{Msg: fmt.Sprintf(
+			"rex hosts list failed; retry: %s", shlexJoin(argv))}
+	}
+	var payload struct {
+		Hosts []struct {
+			Host struct {
+				Label     string   `json:"label"`
+				Endpoints []string `json:"endpoints"`
+			} `json:"host"`
+		} `json:"hosts"`
+	}
+	if err := json.Unmarshal([]byte(out), &payload); err != nil {
+		return nil, &SbxFailed{Msg: fmt.Sprintf("rex hosts list --json: %v", err)}
+	}
+	hosts := make([]RexHostEntry, 0, len(payload.Hosts))
+	for _, item := range payload.Hosts {
+		hosts = append(hosts, RexHostEntry{
+			Label:     item.Host.Label,
+			Endpoints: item.Host.Endpoints,
+		})
+	}
+	return hosts, nil
+}
+
+func (r Rex) AddHost(label, endpoint string) error {
+	argv := []string{"rex", "hosts", "add", label, endpoint}
+	status, _, err := r.run(argv, false)
+	if err != nil {
+		return err
+	}
+	if status != 0 {
+		return &SbxFailed{Msg: fmt.Sprintf(
+			"rex hosts add exited %d; retry: %s", status, shlexJoin(argv))}
+	}
+	return nil
+}
+
+func (r Rex) NewSession(host, label string, cwd *string) error {
+	argv := []string{"rex", "-S", host, "new", label}
+	if cwd != nil {
+		argv = append(argv, "--cwd", *cwd)
+	}
+	status, _, err := r.run(argv, false)
+	if err != nil {
+		return err
+	}
+	if status != 0 {
+		return &SbxFailed{Msg: fmt.Sprintf(
+			"rex new exited %d; retry: %s", status, shlexJoin(argv))}
 	}
 	return nil
 }

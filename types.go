@@ -22,6 +22,7 @@ const (
 	AttachBlock Attach = "block"
 	AttachHere  Attach = "here"
 	AttachNone  Attach = "none"
+	AttachHost  Attach = "host"
 )
 
 // Sandbox is one row of `sbx ls`. Domain type: no wire keys, no None-vs-missing.
@@ -76,6 +77,7 @@ type Config struct {
 	DefaultKit string
 	Attach     Attach
 	NamePrefix string
+	RexHost    bool
 }
 
 func defaultConfig() *Config {
@@ -93,6 +95,11 @@ type RexBlock struct {
 }
 
 func (*RexBlock) isPlan() {}
+
+type RexHostEntry struct {
+	Label     string
+	Endpoints []string
+}
 
 type ExecHere struct {
 	Argv []string

@@ -123,14 +123,14 @@ func TestMissingConfigFileYieldsDefaultsWithoutPrefix(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadConfig: %v", err)
 	}
-	if cfg.NamePrefix != "" || cfg.Attach != AttachAuto || cfg.DefaultKit != DEFAULT_KIT {
+	if cfg.NamePrefix != "" || cfg.Attach != AttachAuto || cfg.DefaultKit != DEFAULT_KIT || cfg.RexHost {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 }
 
 func TestConfigValuesAreRead(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	body := "default_kit = \"kit:1\"\nattach = \"here\"\nname_prefix = \"t-\"\n"
+	body := "default_kit = \"kit:1\"\nattach = \"here\"\nname_prefix = \"t-\"\nrex_host = true\n"
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestConfigValuesAreRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadConfig: %v", err)
 	}
-	if cfg.DefaultKit != "kit:1" || cfg.Attach != AttachHere || cfg.NamePrefix != "t-" {
+	if cfg.DefaultKit != "kit:1" || cfg.Attach != AttachHere || cfg.NamePrefix != "t-" || !cfg.RexHost {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 }
@@ -160,6 +160,16 @@ func TestConfigBadAttachEnumIsAnError(t *testing.T) {
 	}
 	if _, err := loadConfig(path); err == nil {
 		t.Fatalf("expected an error")
+	}
+}
+
+func TestConfigBadRexHostIsAnError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("rex_host = \"yes\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadConfig(path); err == nil || !strings.Contains(err.Error(), "rex_host") {
+		t.Fatalf("err = %v", err)
 	}
 }
 

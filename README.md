@@ -85,7 +85,7 @@ Reuse the sandbox that covers the checkout, create one if there is none, and ent
 
 `--kit REF` sets the kit for a new sandbox. It overrides `default_kit` from the config file.
 
-`--dry-run` prints the checkout root, current directory, sandbox, kit, attach mode, and any sandbox it would create, then exits. Add `--json` to print the same plan as JSON.
+`--dry-run` prints the checkout root, current directory, sandbox, kit, attach mode, and any sandbox it would create, then exits. With `rex_host = true`, an attach mode that would open a block shows as `host`. Add `--json` to print the same plan as JSON.
 
 ### `exec`
 
@@ -125,6 +125,7 @@ sbx-rex which --sandbox my-sandbox
 default_kit = "ghcr.io/your-org/your-agent:1.0.0"
 attach      = "auto"     # auto | block | here | none
 name_prefix = ""         # no prefix by default
+rex_host    = false      # add sandboxes as Rex SSH hosts
 ```
 
 `default_kit` has no built-in value. Attaching to an existing sandbox does not need it. Creating a sandbox requires `default_kit` or `--kit`.
@@ -132,6 +133,8 @@ name_prefix = ""         # no prefix by default
 `attach` sets the default for `up`. Command-line `--attach` overrides it.
 
 `name_prefix` adds a prefix to names for new sandboxes. Use lowercase letters, digits, and single hyphens. A trailing hyphen is allowed, for example `dev-`.
+
+`rex_host` turns on the Rex host workflow. It is off by default because sandboxes only support it when their kit includes a Rex server. When it is on and `up` would open a Rex block, `up` instead adds the sandbox to Rex hosts as `ssh://<name>.sbx` with label `<name>` and opens a new session on that host. The host is added once and reused on later runs. `--attach here` and `--attach none` keep their usual behavior. Run `sbx setup ssh` once on the machine so OpenSSH can reach `<name>.sbx`.
 
 The config file stores defaults only. It does not store sandbox names, paths, or IDs.
 
@@ -151,7 +154,7 @@ If every candidate name belongs to another checkout, `sbx-rex` stops with an err
 
 ## Rex integration
 
-`sbx-rex` integrates with Rex in two ways. `sbx-rex up` can open the sandbox in a Rex block when `rex` is available. The optional palette adds four actions to Rex.
+`sbx-rex` integrates with Rex in two ways. `sbx-rex up` can open the sandbox in a Rex block when `rex` is available, or add it as a Rex host and open a session on that host when `rex_host = true`. The optional palette adds four actions to Rex.
 
 ### Rex command palette
 

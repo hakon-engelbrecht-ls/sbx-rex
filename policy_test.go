@@ -361,3 +361,92 @@ func TestParentPathOfRootIsItself(t *testing.T) {
 		t.Fatalf("unexpected parent of root")
 	}
 }
+
+func TestRexHostEndpointUsesManagedSSHName(t *testing.T) {
+	if got := rexHostEndpoint(byName(t, "monorepo-sandbox")); got != "ssh://monorepo-sandbox.sbx" {
+		t.Fatalf("endpoint = %q", got)
+	}
+}
+
+func TestRexSessionArgvUsesSandboxCwdWhenMirrored(t *testing.T) {
+	checkout := checkoutAt(CODE + "/monorepo/services")
+	got := rexSessionArgv(byName(t, "monorepo-sandbox"), checkout)
+	want := []string{"rex", "-S", "monorepo-sandbox", "new", "monorepo-sandbox", "--cwd", checkout.Cwd}
+	if strings.Join(got, "\x00") != strings.Join(want, "\x00") {
+		t.Fatalf("argv = %v", got)
+	}
+}
+
+func TestRexSessionArgvFallsBackToEffectiveWorkingDir(t *testing.T) {
+	sandbox := byName(t, "monorepo-sandbox")
+	sandbox.Mounts = nil
+	got := rexSessionArgv(sandbox, checkoutAt(CODE+"/monorepo"))
+	want := []string{"rex", "-S", "monorepo-sandbox", "new", "monorepo-sandbox", "--cwd", CODE + "/monorepo"}
+	if strings.Join(got, "\x00") != strings.Join(want, "\x00") {
+		t.Fatalf("argv = %v", got)
+	}
+	sandbox.EffectiveWorkingDir = nil
+	got = rexSessionArgv(sandbox, checkoutAt(CODE+"/monorepo"))
+	if len(got) != 5 {
+		t.Fatalf("argv without cwd = %v", got)
+	}
+}
+
+func TestEnsureRexHostAddsMissingHost(t *testing.T) {
+	commands := [][]string{}
+	rex := Rex{run: func(argv []string, capture bool) (int, string, error) {
+		commands = append(commands, argv)
+		if len(argv) > 2 && argv[1] == "hosts" && argv[2] == "list" {
+			return 0, `{"hosts":[]}`, nil
+		}
+		return 0, "", nil
+	}}
+	notes := []string{}
+	if err := ensureRexHost(rex, byName(t, "app"), func(message string) { notes = append(notes, message) }); err != nil {
+		t.Fatalf("ensureRexHost: %v", err)
+	}
+	if len(commands) != 2 {
+		t.Fatalf("commands = %v", commands)
+	}
+	add := strings.Join(commands[1], "\x00")
+	want := strings.Join([]string{"rex", "hosts", "add", "app", "ssh://app.sbx"}, "\x00")
+	if add != want {
+		t.Fatalf("add = %v", commands[1])
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "ssh://app.sbx") {
+		t.Fatalf("notes = %q", notes)
+	}
+}
+
+func TestEnsureRexHostAcceptsExistingEndpoint(t *testing.T) {
+	added := false
+	rex := Rex{run: func(argv []string, capture bool) (int, string, error) {
+		if argv[2] == "add" {
+			added = true
+		}
+		return 0, `{"hosts":[{"host":{"label":"app","endpoints":["ssh://app.sbx"]}}]}`, nil
+	}}
+	if err := ensureRexHost(rex, byName(t, "app"), func(string) {}); err != nil {
+		t.Fatalf("ensureRexHost: %v", err)
+	}
+	if added {
+		t.Fatalf("should not add an existing host")
+	}
+}
+
+func TestEnsureRexHostRefusesDifferentEndpoint(t *testing.T) {
+	added := false
+	rex := Rex{run: func(argv []string, capture bool) (int, string, error) {
+		if argv[2] == "add" {
+			added = true
+		}
+		return 0, `{"hosts":[{"host":{"label":"APP","endpoints":["ssh://elsewhere"]}}]}`, nil
+	}}
+	err := ensureRexHost(rex, byName(t, "app"), func(string) {})
+	if err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("err = %v", err)
+	}
+	if added {
+		t.Fatalf("should not overwrite an existing host")
+	}
+}
