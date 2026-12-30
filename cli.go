@@ -57,7 +57,7 @@ func whichSpecs() []optionSpec {
 	}
 }
 
-const topUsage = "usage: sbx-rex [-h] {up,exec,x,ls,which} ..."
+const topUsage = "usage: sbx-rex [-h] [--version] {up,exec,x,ls,which,version} ..."
 
 func usageError(message string) {
 	fmt.Fprintf(os.Stderr, "%s\nsbx-rex: error: %s\n", topUsage, message)
@@ -137,7 +137,7 @@ options:
   path                  checkout directory (default: the current directory)
 `)
 	default:
-		fmt.Fprint(os.Stdout, `usage: sbx-rex [-h] {up,exec,x,ls,which} ...
+		fmt.Fprint(os.Stdout, `usage: sbx-rex [-h] [--version] {up,exec,x,ls,which,version} ...
 
 Put me in the sandbox that belongs to this checkout.
 
@@ -146,9 +146,11 @@ commands:
   exec    run one command in this checkout's sandbox (alias: x)
   ls      survey sandboxes and their checkouts
   which   print the resolved sandbox name
+  version print the version and exit
 
 options:
   -h, --help            show this help
+  --version             print the version and exit
 
 Run "sbx-rex COMMAND --help" for the flags of one command.
 `)
@@ -194,7 +196,7 @@ func parseArgs(head []string) (*options, int, bool) {
 			return nil, EXIT_USAGE, false
 		}
 		usageError(fmt.Sprintf(
-			"argument command: invalid choice: %s (choose from 'up', 'exec', 'x', 'ls', 'which')",
+			"argument command: invalid choice: %s (choose from 'up', 'exec', 'x', 'ls', 'which', 'version', '--version')",
 			pyStrRepr(command)))
 		return nil, EXIT_USAGE, false
 	}

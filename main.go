@@ -41,6 +41,9 @@ func main() {
 
 // run is parse -> config -> adapters -> intent; map failures to exit codes.
 func run(raw []string) int {
+	if handled, code := handleVersion(raw); handled {
+		return code
+	}
 	head, command := splitCommand(raw)
 	args, code, ok := parseArgs(head)
 	if !ok {
