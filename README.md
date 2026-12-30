@@ -26,12 +26,11 @@ Copy the binary for their platform from `dist/`, put it on their `PATH`, and wri
 `~/.config/sbx-rex/config.toml` with their kit reference:
 
 ```toml
-default_kit = "ghcr.io/lion-software/klaus-in-a-box/klaus-box:0.3.0"
+default_kit = "ghcr.io/your-org/your-agent:1.0.0"
 ```
 
 `sbx` must already be installed and logged in on their machine. Nothing else is required.
 The Rex palette is optional and lives in a separate Lua file (see below).
-
 
 ## Commands
 
@@ -65,19 +64,23 @@ Exit codes: `0` ok, `1` nothing/none, `2` usage or config, `3` sbx/rex failed,
 `~/.config/sbx-rex/config.toml`, policy only: no sandbox names, no paths, no ids:
 
 ```toml
-default_kit = "ghcr.io/lion-software/klaus-in-a-box/klaus-box:0.3.0"
+default_kit = "ghcr.io/your-org/your-agent:1.0.0"
 attach      = "auto"     # auto | block | here | none
 name_prefix = ""         # no prefix by default
 ```
 
 A missing file means the defaults; an unknown key or a bad value is an error.
 
+`default_kit` has no built-in value. Attaching to an existing sandbox never needs
+it. Creating one does, and `up` refuses with exit 2 until you set it or pass
+`--kit REF`.
+
 ## Naming rule
 
 All pure functions of the checkout path, never a counter:
 
 1. `slug(basename(root))`: lowercase, non-alnum runs become `-`, trimmed, cut to 40.
-   With the default empty prefix, `~/Workspace/abv/abv-neu` becomes `abv-neu`.
+   With the default empty prefix, `~/code/new-app` becomes `new-app`.
 2. If another checkout already holds that name, try `<slug(parent)>-<slug(root)>`.
 3. If that is taken too, append `-<sha1(realpath(root))[:6]>`.
 4. If that is taken as well, stop with an error naming both paths.
@@ -113,7 +116,7 @@ Then `rex config reload`. Each action returns its plan as JSON, so it can be
 tried from a shell without touching the running config:
 
 ```zsh
-rex do ~/.config/rex/sbx.lua --action sbx_here dry_run=true path=~/Workspace/abv/abv-neu --json
+rex do ~/.config/rex/sbx.lua --action sbx_here dry_run=true path=~/code/new-app --json
 ```
 
 `SBX_REX_BIN` overrides the sbx-rex path. All four actions open panes whose command
@@ -134,16 +137,22 @@ actions work from the Rex server's own environment.
 
 ## Verifying a change
 
-`tools/difftest.sh` runs two binaries over 23 read-only cases against your real
-sandboxes and diffs stdout, stderr, and exit codes. Point it at a reference build:
+`tools/difftest.sh` runs two binaries over the read-only cases and diffs stdout,
+stderr, and exit codes. Point it at a reference build and at one checkout that
+already has a sandbox:
 
 ```zsh
 go build -o /tmp/old .        # at the previous commit
-ORACLE_BIN=/tmp/old tools/difftest.sh
+ORACLE_BIN=/tmp/old ENG=~/code/app tools/difftest.sh
 ```
 
-The `ls` table's `USED` column is masked because two runs a second apart legitimately
-differ, and JSON is compared semantically. Everything else is byte-for-byte.
+`ENG` is required; `MONO` and `FOREIGN` add optional cases. Put them in
+`tools/difftest.local` (gitignored) to keep your checkout paths out of the repo.
+The harness creates its own unbound fixture as a temporary git repository, so no
+second checkout is needed.
+
+The `ls` table's `USED` column is masked because two runs a second apart
+legitimately differ. Everything else, JSON included, compares byte for byte.
 
 ## License
 

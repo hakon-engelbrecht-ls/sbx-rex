@@ -15,25 +15,25 @@ func TestRealFixtureParsesFiveSandboxes(t *testing.T) {
 		names = append(names, sandbox.Name)
 	}
 	want := []string{
-		"abv-sandbox",
-		"erechnung-ausgang-sandbox",
-		"erechnung-eingang",
-		"klaus-sandbox",
-		"sbx-kit-builder",
+		"monorepo-sandbox",
+		"api-sandbox",
+		"app",
+		"kit-sandbox",
+		"orphan",
 	}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("names = %v, want %v", names, want)
 	}
-	if got := byName(t, "erechnung-eingang").Agent; got != "klaus-box" {
+	if got := byName(t, "app").Agent; got != "my-agent" {
 		t.Fatalf("agent = %q", got)
 	}
-	if got := byName(t, "erechnung-eingang").Status; got != StatusRunning {
+	if got := byName(t, "app").Status; got != StatusRunning {
 		t.Fatalf("status = %q", got)
 	}
 }
 
 func TestUnboundSandboxHasNoWorkspaces(t *testing.T) {
-	builder := byName(t, "sbx-kit-builder")
+	builder := byName(t, "orphan")
 	if len(builder.Workspaces) != 0 {
 		t.Fatalf("workspaces = %v", builder.Workspaces)
 	}
@@ -46,8 +46,8 @@ func TestUnboundSandboxHasNoWorkspaces(t *testing.T) {
 }
 
 func TestWorkspacesAreAbsolutePaths(t *testing.T) {
-	got := byName(t, "abv-sandbox").Workspaces
-	if len(got) != 1 || got[0] != ABV+"/abv-monorepo" {
+	got := byName(t, "monorepo-sandbox").Workspaces
+	if len(got) != 1 || got[0] != CODE+"/monorepo" {
 		t.Fatalf("workspaces = %v", got)
 	}
 }
@@ -219,7 +219,7 @@ func TestNoGitMeansTheDirectoryItself(t *testing.T) {
 
 func TestChildWorktreesListsOnlyGitChildren(t *testing.T) {
 	tmp := t.TempDir()
-	parent := filepath.Join(tmp, "abv")
+	parent := filepath.Join(tmp, "code")
 	for _, name := range []string{"one", "two"} {
 		if err := os.MkdirAll(filepath.Join(parent, name, ".git"), 0o755); err != nil {
 			t.Fatal(err)

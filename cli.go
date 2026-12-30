@@ -86,7 +86,73 @@ func commandError(command, message string) {
 }
 
 func printHelp(command string) {
-	fmt.Fprintf(os.Stdout, "usage: sbx-rex %s ...\n", command)
+	switch command {
+	case "up":
+		fmt.Fprint(os.Stdout, `usage: sbx-rex up [-h] [--attach {auto,block,here,none}] [--sandbox NAME]
+                  [--kit REF] [--dry-run] [--json] [path]
+
+Reuse or create this checkout's sandbox, then enter it.
+
+positional arguments:
+  path                  checkout directory (default: the current directory)
+
+options:
+  -h, --help            show this help
+  --attach MODE         auto, block, here, or none (default: auto)
+  --sandbox NAME        use this sandbox, validated against its workspaces
+  --kit REF             kit for a created sandbox (default: config default_kit)
+  --dry-run             print the plan and exit 0
+  --json                print the plan as JSON with --dry-run
+`)
+	case "exec", "x":
+		fmt.Fprint(os.Stdout, `usage: sbx-rex exec [PATH] -- CMD...
+
+Run one command in this checkout's sandbox and pass its exit status through.
+It never creates a sandbox.
+
+options:
+  -h, --help            show this help
+  --sandbox NAME        use this sandbox, validated against its workspaces
+  path                  checkout directory (default: the current directory)
+`)
+	case "ls":
+		fmt.Fprint(os.Stdout, `usage: sbx-rex ls [-h] [--json] [path]
+
+Survey sandboxes and the checkouts they belong to.
+
+options:
+  -h, --help            show this help
+  --json                machine-readable output
+  path                  checkout directory (default: the current directory)
+`)
+	case "which":
+		fmt.Fprint(os.Stdout, `usage: sbx-rex which [-h] [--json] [--sandbox NAME] [path]
+
+Print the resolved sandbox name and nothing else.
+
+options:
+  -h, --help            show this help
+  --json                machine-readable output
+  --sandbox NAME        print this sandbox after validating it
+  path                  checkout directory (default: the current directory)
+`)
+	default:
+		fmt.Fprint(os.Stdout, `usage: sbx-rex [-h] {up,exec,x,ls,which} ...
+
+Put me in the sandbox that belongs to this checkout.
+
+commands:
+  up      reuse-or-create this checkout's sandbox and enter it
+  exec    run one command in this checkout's sandbox (alias: x)
+  ls      survey sandboxes and their checkouts
+  which   print the resolved sandbox name
+
+options:
+  -h, --help            show this help
+
+Run "sbx-rex COMMAND --help" for the flags of one command.
+`)
+	}
 }
 
 // parseArgs takes the tokens before `--` and returns the same options argparse
@@ -235,6 +301,10 @@ func ensureSandbox(sbx Sbx, checkout *Checkout, cfg *Config, kitOverride string,
 	kit := cfg.DefaultKit
 	if kitOverride != "" {
 		kit = kitOverride
+	}
+	if kit == "" {
+		return nil, &ConfigError{Msg: "no kit for a new sandbox; set default_kit in " +
+			defaultConfigPath() + " or pass --kit REF"}
 	}
 	var lastError error
 	lastName := ""
@@ -703,7 +773,11 @@ func printDryRun(checkout *Checkout, sandbox *Sandbox, wouldCreate *string, kit 
 	if wouldCreate != nil {
 		fmt.Fprintf(os.Stdout, "create:   %s\n", *wouldCreate)
 	}
-	fmt.Fprintf(os.Stdout, "kit:      %s\n", kit)
+	shownKit := kit
+	if shownKit == "" {
+		shownKit = "(unset)"
+	}
+	fmt.Fprintf(os.Stdout, "kit:      %s\n", shownKit)
 	fmt.Fprintf(os.Stdout, "attach:   %s\n", attach)
 }
 

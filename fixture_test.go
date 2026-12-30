@@ -8,7 +8,7 @@ import (
 const sbxLsJSON = `
 [
   {
-    "name": "abv-sandbox",
+    "name": "monorepo-sandbox",
     "id": "a3b0ce71-25a9-48aa-a796-efa93289082c",
     "agent": "opencode",
     "status": "running",
@@ -16,61 +16,61 @@ const sbxLsJSON = `
     "ports": [{"host_ip": "127.0.0.1", "host_port": 7297,
                "sandbox_port": 7297, "protocol": "tcp4"}],
     "mounts": [
-      "/Users/hakon/Workspace/abv/abv-monorepo:/Users/hakon/Workspace/abv/abv-monorepo",
-      "/Users/hakon/Library/Application Support/com.docker.sandboxes/sandboxes/agent-skills:/home/agent/.config/opencode/skills:ro"
+      "/code/monorepo:/code/monorepo",
+      "/home/user/Library/Application Support/com.docker.sandboxes/sandboxes/agent-skills:/home/agent/.config/opencode/skills:ro"
     ],
-    "workspaces": ["/Users/hakon/Workspace/abv/abv-monorepo"],
+    "workspaces": ["/code/monorepo"],
     "created_at": "2026-12-14T10:19:19Z",
-    "effective_working_dir": "/Users/hakon/Workspace/abv/abv-monorepo",
+    "effective_working_dir": "/code/monorepo",
     "detached": true
   },
   {
-    "name": "erechnung-ausgang-sandbox",
+    "name": "api-sandbox",
     "id": "48a26e6f-eaaf-4cb2-905d-17ccee257a86",
     "agent": "opencode",
     "status": "running",
     "last_used_at": "2026-12-30T08:27:25.898728Z",
     "mounts": [
-      "/Users/hakon/Workspace/abv/abv-erechnung-ausgang:/Users/hakon/Workspace/abv/abv-erechnung-ausgang",
-      "/Users/hakon/Library/Application Support/com.docker.sandboxes/sandboxes/agent-skills:/home/agent/.config/opencode/skills:ro"
+      "/code/api:/code/api",
+      "/home/user/Library/Application Support/com.docker.sandboxes/sandboxes/agent-skills:/home/agent/.config/opencode/skills:ro"
     ],
-    "workspaces": ["/Users/hakon/Workspace/abv/abv-erechnung-ausgang"],
+    "workspaces": ["/code/api"],
     "created_at": "2026-12-18T08:32:43Z",
-    "effective_working_dir": "/Users/hakon/Workspace/abv/abv-erechnung-ausgang",
+    "effective_working_dir": "/code/api",
     "detached": true
   },
   {
-    "name": "erechnung-eingang",
+    "name": "app",
     "id": "cb695441-9503-481f-ac53-786b8d4422bb",
-    "agent": "klaus-box",
+    "agent": "my-agent",
     "status": "running",
     "last_used_at": "2026-12-30T09:35:35.91324Z",
     "mounts": [
-      "/Users/hakon/Workspace/abv/abv-erechnung-eingang:/Users/hakon/Workspace/abv/abv-erechnung-eingang"
+      "/code/app:/code/app"
     ],
-    "workspaces": ["/Users/hakon/Workspace/abv/abv-erechnung-eingang"],
+    "workspaces": ["/code/app"],
     "created_at": "2026-12-30T08:23:44Z",
-    "effective_working_dir": "/Users/hakon/Workspace/abv/abv-erechnung-eingang",
+    "effective_working_dir": "/code/app",
     "detached": true
   },
   {
-    "name": "klaus-sandbox",
+    "name": "kit-sandbox",
     "id": "5a09c11d-5a3a-416f-bb79-679344cc8f60",
-    "agent": "klaus-box",
+    "agent": "my-agent",
     "status": "running",
     "last_used_at": "2026-12-30T07:26:35.99608Z",
     "mounts": [
-      "/Users/hakon/Workspace/tools/klaus-in-a-box:/Users/hakon/Workspace/tools/klaus-in-a-box"
+      "/code/kit:/code/kit"
     ],
-    "workspaces": ["/Users/hakon/Workspace/tools/klaus-in-a-box"],
+    "workspaces": ["/code/kit"],
     "created_at": "2026-12-29T15:41:53Z",
-    "effective_working_dir": "/Users/hakon/Workspace/tools/klaus-in-a-box",
+    "effective_working_dir": "/code/kit",
     "detached": true
   },
   {
-    "name": "sbx-kit-builder",
+    "name": "orphan",
     "id": "59e8fcaf-263d-4cd1-ac3e-fa67b1d467f6",
-    "agent": "sbx-kit-builder",
+    "agent": "orphan",
     "status": "stopped",
     "last_used_at": "2026-12-29T10:16:45.532099Z",
     "cpus": 4,
@@ -83,7 +83,7 @@ const sbxLsJSON = `
 ]
 `
 
-const ABV = "/Users/hakon/Workspace/abv"
+const CODE = "/code"
 
 func parsed(t *testing.T) []*Sandbox {
 	t.Helper()
@@ -121,7 +121,7 @@ func fakeAt(name, workspace string, used time.Time) *Sandbox {
 	sandbox := &Sandbox{
 		Name:       name,
 		SandboxID:  "id-" + name,
-		Agent:      "klaus-box",
+		Agent:      "my-agent",
 		Status:     StatusRunning,
 		LastUsedAt: used,
 	}

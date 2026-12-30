@@ -3,7 +3,7 @@ package main
 import "time"
 
 const (
-	DEFAULT_KIT     = "ghcr.io/lion-software/klaus-in-a-box/klaus-box:0.3.0"
+	DEFAULT_KIT     = ""
 	NAME_LIMIT      = 40
 	CREATE_ATTEMPTS = 3
 )
