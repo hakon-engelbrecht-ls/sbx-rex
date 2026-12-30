@@ -144,3 +144,7 @@ ORACLE_BIN=/tmp/old tools/difftest.sh
 
 The `ls` table's `USED` column is masked because two runs a second apart legitimately
 differ, and JSON is compared semantically. Everything else is byte-for-byte.
+
+## License
+
+MIT. See `LICENSE`.
