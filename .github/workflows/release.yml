@@ -1,0 +1,205 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing vX.Y.Z tag to publish or resume
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.target.outputs.tag || steps.prepare_release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Choose release target
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          expected_assets='["sbx-rex-darwin-amd64","sbx-rex-darwin-arm64","sbx-rex-linux-amd64","sbx-rex-linux-arm64","SHA256SUMS"]'
+          complete_assets() {
+            jq -e --argjson expected "$expected_assets" '
+              .isDraft == false and
+              ([.assets[].name] as $names | ($expected - $names) | length == 0)
+            ' <<<"$1" >/dev/null
+          }
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_TAG" ]; then
+            tag="$INPUT_TAG"
+            if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "invalid tag: $tag" >&2
+              exit 1
+            fi
+            if ! git show-ref --verify --quiet "refs/tags/$tag"; then
+              echo "tag does not exist: $tag" >&2
+              exit 1
+            fi
+            if json="$(gh release view "$tag" --json isDraft,assets 2>/dev/null)" && complete_assets "$json"; then
+              echo "release $tag is published with all assets"
+              echo "tag=" >> "$GITHUB_OUTPUT"
+              echo "continue=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "tag=$tag" >> "$GITHUB_OUTPUT"
+              echo "continue=false" >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+          latest="$(go run ./tools/release latest -root .)"
+          if [ -n "$latest" ]; then
+            if json="$(gh release view "$latest" --json isDraft,assets 2>/dev/null)"; then
+              if ! complete_assets "$json"; then
+                echo "release $latest needs repair"
+                echo "tag=$latest" >> "$GITHUB_OUTPUT"
+                echo "continue=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            else
+              echo "release $latest is missing"
+              echo "tag=$latest" >> "$GITHUB_OUTPUT"
+              echo "continue=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "tag=" >> "$GITHUB_OUTPUT"
+          echo "continue=true" >> "$GITHUB_OUTPUT"
+      - name: Prepare pending release
+        id: prepare_release
+        if: steps.target.outputs.continue == 'true'
+        run: |
+          set -euo pipefail
+          next="$(go run ./tools/release next -root .)"
+          if [ -z "$next" ]; then
+            echo "no pending changesets"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          go vet ./...
+          go test ./...
+          make release VERSION="$next"
+          tag="$(go run ./tools/release prepare -root . -date "$(date -u +%F)" -notes "$RUNNER_TEMP/release-notes.md")"
+          if [ "$tag" != "$next" ]; then
+            echo "prepare returned $tag, expected $next" >&2
+            exit 1
+          fi
+          git add -A
+          git diff --cached --name-status --no-renames > "$RUNNER_TEMP/staged-changes.txt"
+          if bad="$(grep -Ev $'^(M\tCHANGELOG\\.md|D\t\\.changeset/[^/]+\\.md)$' "$RUNNER_TEMP/staged-changes.txt")"; then
+            echo "unexpected staged changes:" >&2
+            echo "$bad" >&2
+            exit 1
+          fi
+          if ! grep -qxF $'M\tCHANGELOG.md' "$RUNNER_TEMP/staged-changes.txt"; then
+            echo "CHANGELOG.md was not modified" >&2
+            exit 1
+          fi
+          if ! grep -Eq $'^D\t\\.changeset/[^/]+\\.md$' "$RUNNER_TEMP/staged-changes.txt"; then
+            echo "no pending changeset was deleted" >&2
+            exit 1
+          fi
+          if grep -qxF $'D\t.changeset/README.md' "$RUNNER_TEMP/staged-changes.txt"; then
+            echo ".changeset/README.md must not be deleted" >&2
+            exit 1
+          fi
+          git commit -m "Release $tag"
+          git tag -a "$tag" -m "Release $tag"
+          git push --atomic origin HEAD:main "refs/tags/$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: prepare
+    if: needs.prepare.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build and verify release artifacts
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test ./...
+          make release VERSION="$TAG"
+          (
+            cd dist
+            sha256sum sbx-rex-darwin-amd64 sbx-rex-darwin-arm64 sbx-rex-linux-amd64 sbx-rex-linux-arm64 > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
+          actual="$(./dist/sbx-rex-linux-amd64 --version)"
+          if [ "$actual" != "sbx-rex $TAG" ]; then
+            echo "version line was '$actual', want 'sbx-rex $TAG'" >&2
+            exit 1
+          fi
+          go run ./tools/release notes -root . -tag "$TAG" > "$RUNNER_TEMP/release-notes.md"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/release-notes.md"
+          if json="$(gh release view "$TAG" --json isDraft 2>/dev/null)"; then
+            if [ "$(jq -r '.isDraft' <<<"$json")" = "true" ]; then
+              state=draft
+            else
+              state=published
+            fi
+          else
+            state=missing
+          fi
+          case "$state" in
+            missing)
+              gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file "$notes"
+              ;;
+            draft|published)
+              gh release edit "$TAG" --title "$TAG" --notes-file "$notes"
+              ;;
+          esac
+          gh release upload "$TAG" \
+            dist/sbx-rex-darwin-amd64 \
+            dist/sbx-rex-darwin-arm64 \
+            dist/sbx-rex-linux-amd64 \
+            dist/sbx-rex-linux-arm64 \
+            dist/SHA256SUMS \
+            --clobber
+          if [ "$state" != "published" ]; then
+            gh release edit "$TAG" --draft=false
+          fi
