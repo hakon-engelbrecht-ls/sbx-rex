@@ -16,6 +16,19 @@ To build from source, you also need Go 1.22 or later and `make`.
 
 ## Install
 
+Prebuilt binaries for macOS and Linux on arm64 and amd64 are attached to each [GitHub Release](https://github.com/hakon-engelbrecht-ls/sbx-rex/releases), together with `SHA256SUMS`. Download all four binaries and `SHA256SUMS`, then verify the checksums:
+
+```sh
+# Linux
+sha256sum -c SHA256SUMS
+# macOS
+shasum -a 256 -c SHA256SUMS
+```
+
+Copy the binary to a directory on your `PATH`, for example `~/.local/bin/sbx-rex`.
+
+You can also build from source:
+
 ```sh
 git clone https://github.com/hakon-engelbrecht-ls/sbx-rex.git
 cd sbx-rex
@@ -29,13 +42,13 @@ make install
 PREFIX=/usr/local make install
 ```
 
-To build release binaries for macOS and Linux on arm64 and amd64, run:
+To build the release binaries for macOS and Linux on arm64 and amd64 locally, run:
 
 ```sh
-mkdir -p dist && make release
+make release
 ```
 
-Copy the binary for your platform from `dist/` to a directory on your `PATH`.
+`make release` creates `dist/` and writes the four binaries there.
 
 ## Quick start
 
@@ -60,13 +73,17 @@ To prepare a sandbox without attaching, run `sbx-rex up --attach none`. To see w
 ## Commands
 
 ```sh
-sbx-rex up    [PATH] [--attach auto|block|here|none] [--sandbox NAME] [--kit REF] [--dry-run] [--json]
-sbx-rex exec  [PATH] [--sandbox NAME] -- CMD...   # alias: sbx-rex x
-sbx-rex ls    [PATH] [--json]
-sbx-rex which [PATH] [--json] [--sandbox NAME]
+sbx-rex up      [PATH] [--attach auto|block|here|none] [--sandbox NAME] [--kit REF] [--dry-run] [--json]
+sbx-rex exec    [PATH] [--sandbox NAME] -- CMD...   # alias: sbx-rex x
+sbx-rex ls      [PATH] [--json]
+sbx-rex which   [PATH] [--json] [--sandbox NAME]
+sbx-rex version
+sbx-rex --version
 ```
 
 `PATH` defaults to the current directory. `sbx-rex` walks up from that directory to find the git checkout root. If there is no git root, it uses that directory itself.
+
+`sbx-rex --version` and `sbx-rex version` print the version and exit without reading the config file.
 
 ### `up`
 
@@ -207,6 +224,29 @@ Set `SBX_REX_BIN` to override the `sbx-rex` path used by the palette. `sbx-rex` 
 - If `sbx-rex` reports that `sbx ls` failed, run `sbx ls` by itself to check that Docker Sandbox is signed in and working.
 - If a new sandbox fails on first run, the kit may need credentials. Check `sbx secret ls`, then retry `sbx-rex up`.
 - If `sbx-rex` says `this looks like a parent of projects`, run `sbx-rex up` from inside a git checkout, not from a directory that only contains checkouts.
+
+## Contributing
+
+### Releases
+
+Add a changeset for each pull request that changes behavior. The file lives at `.changeset/<slug>.md`. The slug uses lowercase letters, digits, and hyphens and starts with a letter or digit. Start the file with a bump line, then a blank line, then a Markdown summary:
+
+```md
+bump: minor
+
+Summary of the change.
+```
+
+`bump` is `patch`, `minor`, or `major`. Apply the `skip-changeset` label when a pull request needs no changeset, such as a docs-only edit. Malformed changesets and edits or deletions of pending changesets still fail the check. `.changeset/README.md` is ignored.
+
+Run the changeset checks locally. Use the pull request's base branch for `-base`:
+
+```sh
+go run ./tools/release check -root . -base origin/dev -head HEAD
+go run ./tools/release next -root .
+```
+
+A push to `main` releases pending changesets. It validates and tests the code, updates `CHANGELOG.md`, commits and tags the release, and publishes macOS and Linux binaries plus `SHA256SUMS` to GitHub Releases.
 
 ## License
 
